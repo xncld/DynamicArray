@@ -58,7 +58,7 @@ int main() {
 
     std::cout << std::endl;
 
-    for (auto&& x : arithmetic) {
+    for (auto& x : arithmetic) {
         x += 1;
     }
 

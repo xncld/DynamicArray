@@ -61,16 +61,21 @@ private:
     }
 
 public:
+    class Iterator;
+
     class Reference {
+        friend class Iterator;
+
     private:
-        DynamicArray& array;
+        DynamicArray* array;
         int index;
 
     public:
-        Reference(DynamicArray& array, int index) : array(array), index(index) {}
+        Reference(DynamicArray& array, int index) : array(&array), index(index) {}
+        Reference(const Reference&) = default;
 
         Reference& operator=(T value) {
-            array.set(index, value);
+            array->set(index, value);
             return *this;
         }
 
@@ -79,11 +84,11 @@ public:
         }
 
         Reference& operator+=(const T& value) {
-            return *this = calculate(array.get(index), value, std::plus<>{});
+            return *this = calculate(array->get(index), value, std::plus<>{});
         }
 
         Reference& operator-=(const T& value) {
-            return *this = calculate(array.get(index), value, std::minus<>{});
+            return *this = calculate(array->get(index), value, std::minus<>{});
         }
 
         friend std::ostream& operator<<(std::ostream& stream, const Reference& reference) {
@@ -91,30 +96,41 @@ public:
         }
 
         operator T() const {
-            return array.get(index);
+            return array->get(index);
         }
     };
 
     class Iterator {
     private:
-        DynamicArray* array;
-        int index;
+        mutable Reference current;
 
     public:
         using iterator_category = std::input_iterator_tag;
         using value_type = T;
         using difference_type = std::ptrdiff_t;
         using pointer = void;
-        using reference = Reference;
+        using reference = Reference&;
 
-        Iterator(DynamicArray& array, int index) : array(&array), index(index) {}
+        Iterator(DynamicArray& array, int index) : current(array, index) {}
+        Iterator(const Iterator&) = default;
 
-        Reference operator*() const {
-            return (*array)[index];
+        Iterator& operator=(const Iterator& other) {
+            current.array = other.current.array;
+            current.index = other.current.index;
+            return *this;
+        }
+
+        // A reference obtained from an iterator is valid until it advances.
+        Reference& operator*() const & {
+            return current;
+        }
+
+        Reference operator*() const && {
+            return current;
         }
 
         Iterator& operator++() {
-            ++index;
+            ++current.index;
             return *this;
         }
 
@@ -125,7 +141,7 @@ public:
         }
 
         bool operator==(const Iterator& other) const {
-            return array == other.array && index == other.index;
+            return current.array == other.current.array && current.index == other.current.index;
         }
 
         bool operator!=(const Iterator& other) const {
