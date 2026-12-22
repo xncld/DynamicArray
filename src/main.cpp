@@ -1,10 +1,11 @@
 #include <iostream>
+#include <iterator>
 #include <utility>
 #include "../include/DynamicArray.h"
 
 void showByValue(DynamicArray<int> arr, const int* original) {
     std::cout << arr << ", буфер "
-              << (std::as_const(arr).begin() == original ? "исходный" : "новый");
+              << (std::cbegin(arr) == original ? "исходный" : "новый");
 }
 
 int main() {
@@ -20,7 +21,7 @@ int main() {
     arr = std::move(copy);
     std::cout << "После перемещающего присваивания: " << arr << ", размер copy = " << copy.getSize() << '\n';
 
-    const int* original = std::as_const(arr).begin();
+    const int* original = std::cbegin(arr);
     std::cout << "Передача по значению: ";
     showByValue(arr, original);
     std::cout << ", размер arr = " << arr.getSize() << '\n';
