@@ -1,46 +1,33 @@
 #include <iostream>
-#include <string>
 #include "../include/DynamicArray.h"
 
 int main() {
     DynamicArray<int> arr(3);
+    arr[0] = 10;
+    arr[1] = 20;
+    arr[2] = 30;
 
-    arr.set(0, 10);
-    arr.set(1, 20);
-    arr.set(2, 30);
+    DynamicArray<int> arr2(2);
+    arr2[0] = 1;
+    arr2[1] = 2;
 
-    std::cout << "массив int: " << arr << std::endl;
+    std::cout << "arr = " << arr << ", arr2 = " << arr2 << ", arr[0] = " << arr[0] << '\n';
+    std::cout << std::boolalpha << "arr == arr2: " << (arr == arr2) << '\n';
+    std::cout << "arr != arr2: " << (arr != arr2) << '\n';
 
-    DynamicArray<std::string> words(3);
+    std::cout << "arr += arr2: " << (arr += arr2) << '\n';
+    std::cout << "arr -= arr2: " << (arr -= arr2) << '\n';
+    std::cout << "arr += 5: " << (arr += 5) << '\n';
+    std::cout << "arr -= 5: " << (arr -= 5) << '\n';
 
-    words.set(0, "Hello");
-    words.set(1, "World");
-    words.set(2, "C++");
-
-    std::cout << "массив string: " << words << std::endl;
-
-    DynamicArray<int> arr2(3);
-
-    arr2.set(0, 13);
-    arr2.set(1, 24);
-    arr2.set(2, 35);
-
-    std::cout << "расстояние: " << arr.distance(arr2) << std::endl;
-
-    try {
-        words.distance(words);
+    std::cout << "Обход:";
+    for (const auto& x : arr) {
+        std::cout << ' ' << x;
     }
-    catch (const std::bad_typeid& e) {
-        std::cout << "bad_typeid: расстояние для string недоступно\n";
+    for (auto& x : arr) {
+        x += 1;
     }
-
-    try {
-        DynamicArray<int> arr3(2);
-        std::cout << arr.distance(arr3) << std::endl;
-    }
-    catch (const std::invalid_argument& e) {
-        std::cout << "invalid_argument: " << e.what() << std::endl;
-    }
+    std::cout << "\nПосле x += 1: " << arr << '\n';
 
     return 0;
 }
