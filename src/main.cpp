@@ -1,6 +1,7 @@
 
 #include <iostream>
 #include <string>
+#include <utility>
 #include "../include/DynamicArray.h"
 
 int main() {
@@ -102,6 +103,19 @@ int main() {
     catch (const std::invalid_argument& e) {
         std::cout << "invalid_argument: " << e.what() << std::endl;
     }
+
+    DynamicArray<std::string> copied(0);
+    copied = words;
+    words[0] = "Changed";
+    std::cout << "копирующее присваивание: " << copied << std::endl;
+
+    DynamicArray<std::string> moved(std::move(copied));
+    std::cout << "конструктор перемещения: " << moved
+              << ", исходный размер: " << copied.getSize() << std::endl;
+
+    copied = std::move(moved);
+    std::cout << "перемещающее присваивание: " << copied
+              << ", исходный размер: " << moved.getSize() << std::endl;
 
     return 0;
 }

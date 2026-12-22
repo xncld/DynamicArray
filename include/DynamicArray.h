@@ -152,7 +152,27 @@ public:
         data = copy.release();
     }
 
-    DynamicArray& operator=(const DynamicArray&) = delete;
+    DynamicArray& operator=(const DynamicArray& other) {
+        if (this != &other) {
+            DynamicArray copy(other);
+            std::swap(data, copy.data);
+            std::swap(size, copy.size);
+        }
+        return *this;
+    }
+
+    DynamicArray(DynamicArray&& other) noexcept
+        : data(std::exchange(other.data, nullptr)),
+          size(std::exchange(other.size, 0)) {}
+
+    DynamicArray& operator=(DynamicArray&& other) noexcept {
+        if (this != &other) {
+            delete[] data;
+            data = std::exchange(other.data, nullptr);
+            size = std::exchange(other.size, 0);
+        }
+        return *this;
+    }
 
     ~DynamicArray() {
         delete[] data;
