@@ -1,33 +1,34 @@
 #include <iostream>
+#include <iterator>
+#include <utility>
 #include "../include/DynamicArray.h"
 
+void showByValue(DynamicArray<int> arr, const int* original) {
+    std::cout << arr << ", буфер "
+              << (std::cbegin(arr) == original ? "исходный" : "новый");
+}
+
 int main() {
-    DynamicArray<int> arr(3);
+    DynamicArray<int> arr(2);
     arr[0] = 10;
     arr[1] = 20;
-    arr[2] = 30;
 
-    DynamicArray<int> arr2(2);
-    arr2[0] = 1;
-    arr2[1] = 2;
+    DynamicArray<int> copy(0);
+    copy = arr;
+    arr[0] = 50;
+    std::cout << "После копирования и изменения оригинала: " << arr << ", копия " << copy << '\n';
 
-    std::cout << "arr = " << arr << ", arr2 = " << arr2 << ", arr[0] = " << arr[0] << '\n';
-    std::cout << std::boolalpha << "arr == arr2: " << (arr == arr2) << '\n';
-    std::cout << "arr != arr2: " << (arr != arr2) << '\n';
+    arr = std::move(copy);
+    std::cout << "После перемещающего присваивания: " << arr << ", размер copy = " << copy.getSize() << '\n';
 
-    std::cout << "arr += arr2: " << (arr += arr2) << '\n';
-    std::cout << "arr -= arr2: " << (arr -= arr2) << '\n';
-    std::cout << "arr += 5: " << (arr += 5) << '\n';
-    std::cout << "arr -= 5: " << (arr -= 5) << '\n';
+    const int* original = std::cbegin(arr);
+    std::cout << "Передача по значению: ";
+    showByValue(arr, original);
+    std::cout << ", размер arr = " << arr.getSize() << '\n';
 
-    std::cout << "Обход:";
-    for (const auto& x : arr) {
-        std::cout << ' ' << x;
-    }
-    for (auto& x : arr) {
-        x += 1;
-    }
-    std::cout << "\nПосле x += 1: " << arr << '\n';
+    std::cout << "Передача со std::move: ";
+    showByValue(std::move(arr), original);
+    std::cout << ", размер arr = " << arr.getSize() << '\n';
 
     return 0;
 }
