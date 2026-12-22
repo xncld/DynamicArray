@@ -1,18 +1,15 @@
-
 #ifndef DYNAMICARRAY_H
 #define DYNAMICARRAY_H
+
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <iostream>
-#include <stdexcept>
-#include <cmath>
-#include <functional>
 #include <iterator>
 #include <limits>
-#include <memory>
-#include <string>
-#include <typeinfo>
+#include <stdexcept>
 #include <type_traits>
+#include <typeinfo>
 #include <utility>
 
 template <typename T>
@@ -21,58 +18,51 @@ private:
     T* data;
     int size;
 
-    static void checkIntegralValue(long double value) {
-        if (value < -100 || value > 100) {
-            throw std::invalid_argument("значение от -100 до 100");
-        }
+    void checkIndex(int index) const {
+        if (index < 0 || index >= size)
+            throw std::out_of_range("индекс вне границ");
     }
 
-    static void checkValue(const T& value) {
+    // Целые числа проверяем до приведения результата к типу элемента.
+    using Operand = std::conditional_t<std::is_integral_v<T>, long double, const T&>;
+
+    static T checkValue(Operand value) {
         if constexpr (std::is_integral_v<T>) {
-            checkIntegralValue(static_cast<long double>(value));
+            if (value < -100 || value > 100)
+                throw std::invalid_argument("значение от -100 до 100");
+            if (value < std::numeric_limits<T>::lowest() || value > std::numeric_limits<T>::max())
+                throw std::invalid_argument("результат вне диапазона типа");
         }
+        return static_cast<T>(value);
+    }
+
+    void swap(DynamicArray& other) noexcept {
+        std::swap(data, other.data);
+        std::swap(size, other.size);
     }
 
     template <typename Operation>
-    static T calculate(const T& left, const T& right, Operation operation) {
-        if constexpr (std::is_integral_v<T>) {
-            const long double result = operation(static_cast<long double>(left),
-                                                 static_cast<long double>(right));
-            checkIntegralValue(result);
-            if (result < std::numeric_limits<T>::lowest() ||
-                result > std::numeric_limits<T>::max()) {
-                throw std::invalid_argument("результат вне диапазона типа");
-            }
-            return static_cast<T>(result);
-        }
-        else {
-            return operation(left, right);
-        }
-    }
-
-    template <typename Update>
-    DynamicArray& update(int count, Update updateValue) {
+    DynamicArray& update(int count, Operation operation) {
         DynamicArray result(*this);
-        for (int i = 0; i < count; ++i) {
-            result.data[i] = updateValue(i);
-        }
-        std::swap(data, result.data);
+        for (int i = 0; i < count; ++i)
+            result.data[i] = checkValue(operation(i));
+        swap(result);
         return *this;
     }
 
 public:
     class Iterator;
 
+    // Запись через индекс и итератор проходит через set.
     class Reference {
         friend class Iterator;
-
-    private:
         DynamicArray* array;
         int index;
 
     public:
         Reference(DynamicArray& array, int index) : array(&array), index(index) {}
         Reference(const Reference&) = default;
+        operator T() const { return array->get(index); }
 
         Reference& operator=(T value) {
             array->set(index, value);
@@ -84,24 +74,19 @@ public:
         }
 
         Reference& operator+=(const T& value) {
-            return *this = calculate(array->get(index), value, std::plus<>{});
+            return *this = checkValue(Operand(array->get(index)) + value);
         }
 
         Reference& operator-=(const T& value) {
-            return *this = calculate(array->get(index), value, std::minus<>{});
+            return *this = checkValue(Operand(array->get(index)) - value);
         }
 
-        friend std::ostream& operator<<(std::ostream& stream, const Reference& reference) {
-            return stream << static_cast<T>(reference);
-        }
-
-        operator T() const {
-            return array->get(index);
+        friend std::ostream& operator<<(std::ostream& out, const Reference& ref) {
+            return out << static_cast<T>(ref);
         }
     };
 
     class Iterator {
-    private:
         mutable Reference current;
 
     public:
@@ -113,20 +98,13 @@ public:
 
         Iterator(DynamicArray& array, int index) : current(array, index) {}
         Iterator(const Iterator&) = default;
+        Reference& operator*() const & { return current; }
+        Reference operator*() const && { return current; }
 
         Iterator& operator=(const Iterator& other) {
             current.array = other.current.array;
             current.index = other.current.index;
             return *this;
-        }
-
-        // A reference obtained from an iterator is valid until it advances.
-        Reference& operator*() const & {
-            return current;
-        }
-
-        Reference operator*() const && {
-            return current;
         }
 
         Iterator& operator++() {
@@ -135,7 +113,7 @@ public:
         }
 
         Iterator operator++(int) {
-            const Iterator previous = *this;
+            Iterator previous = *this;
             ++*this;
             return previous;
         }
@@ -144,196 +122,107 @@ public:
             return current.array == other.current.array && current.index == other.current.index;
         }
 
-        bool operator!=(const Iterator& other) const {
-            return !(*this == other);
-        }
+        bool operator!=(const Iterator& other) const { return !(*this == other); }
     };
 
-    DynamicArray(int size) {
-        if (size < 0) {
+    DynamicArray(int size) : size(size) {
+        if (size < 0)
             throw std::invalid_argument("размер массива не может быть отрицательным");
-        }
-
-        this->size = size;
         data = new T[size]();
     }
 
-    DynamicArray(const DynamicArray& other) {
-        size = other.size;
-
-        auto copy = std::make_unique<T[]>(size);
-        for (int i = 0; i < size; i++) {
-            copy[i] = other.data[i];
-        }
-        data = copy.release();
+    DynamicArray(const DynamicArray& other) : DynamicArray(other.size) {
+        std::copy_n(other.data, size, data);
     }
 
     DynamicArray& operator=(const DynamicArray&) = delete;
+    ~DynamicArray() { delete[] data; }
 
-    ~DynamicArray() {
-        delete[] data;
-    }
+    int getSize() const { return size; }
 
     void set(int index, T value) {
-        if (index < 0 || index >= size) {
-            throw std::out_of_range("индекс вне границ");
-        }
-
-        checkValue(value);
-        data[index] = value;
+        checkIndex(index);
+        data[index] = checkValue(value);
     }
 
     T get(int index) const {
-        if (index < 0 || index >= size) {
-            throw std::out_of_range("индекс вне границ");
-        }
-
+        checkIndex(index);
         return data[index];
     }
 
     Reference operator[](int index) {
-        if (index < 0 || index >= size) {
-            throw std::out_of_range("индекс вне границ");
-        }
-
+        checkIndex(index);
         return Reference(*this, index);
     }
 
-    T operator[](int index) const {
-        return get(index);
-    }
-
-    void print() const {
-        std::cout << "[ ";
-
-        for (int i = 0; i < size; i++) {
-            std::cout << data[i] << " ";
-        }
-
-        std::cout << "]\n";
-    }
+    T operator[](int index) const { return get(index); }
 
     void push_back(T value) {
-        checkValue(value);
-
-        if (size == std::numeric_limits<int>::max()) {
+        if (size == std::numeric_limits<int>::max())
             throw std::length_error("массив достиг максимального размера");
-        }
-        auto newData = std::make_unique<T[]>(size + 1);
-
-        for (int i = 0; i < size; i++) {
-            newData[i] = data[i];
-        }
-
-        newData[size] = value;
-
-        delete[] data;
-        data = newData.release();
-        size++;
-    }
-
-    void add(const DynamicArray& other) {
-        *this += other;
-    }
-
-    void sub(const DynamicArray& other) {
-        *this -= other;
-    }
-
-    int getSize() const {
-        return size;
+        DynamicArray expanded(size + 1);
+        expanded.set(size, value);
+        std::copy_n(data, size, expanded.data);
+        swap(expanded);
     }
 
     bool operator==(const DynamicArray& other) const {
-        if (size != other.size) {
-            return false;
-        }
-
-        for (int i = 0; i < size; i++) {
-            if (data[i] != other.data[i]) {
-                return false;
-            }
-        }
-
-        return true;
+        return size == other.size && std::equal(begin(), end(), other.begin());
     }
 
-    bool operator!=(const DynamicArray& other) const {
-        return !(*this == other);
-    }
+    bool operator!=(const DynamicArray& other) const { return !(*this == other); }
 
     DynamicArray& operator+=(const DynamicArray& other) {
         return update(std::min(size, other.size), [&](int i) {
-            return calculate(data[i], other.data[i], std::plus<>{});
+            return Operand(data[i]) + other.data[i];
         });
     }
 
     DynamicArray& operator-=(const DynamicArray& other) {
         return update(std::min(size, other.size), [&](int i) {
-            return calculate(data[i], other.data[i], std::minus<>{});
+            return Operand(data[i]) - other.data[i];
         });
     }
 
     DynamicArray& operator+=(T value) {
-        return update(size, [&](int i) {
-            return calculate(data[i], value, std::plus<>{});
-        });
+        return update(size, [&](int i) { return Operand(data[i]) + value; });
     }
 
     DynamicArray& operator-=(T value) {
-        return update(size, [&](int i) {
-            return calculate(data[i], value, std::minus<>{});
-        });
+        return update(size, [&](int i) { return Operand(data[i]) - value; });
     }
 
-    Iterator begin() {
-        return Iterator(*this, 0);
-    }
+    void add(const DynamicArray& other) { *this += other; }
+    void sub(const DynamicArray& other) { *this -= other; }
 
-    Iterator end() {
-        return Iterator(*this, size);
-    }
-
-    const T* begin() const {
-        return data;
-    }
-
-    const T* end() const {
-        return size == 0 ? data : data + size;
-    }
+    Iterator begin() { return Iterator(*this, 0); }
+    Iterator end() { return Iterator(*this, size); }
+    const T* begin() const { return data; }
+    const T* end() const { return size == 0 ? data : data + size; }
 
     double distance(const DynamicArray& other) const {
         if constexpr (!std::is_arithmetic_v<T>) {
             throw std::bad_typeid();
-        }
-        else {
-            if (size != other.size) {
+        } else {
+            if (size != other.size)
                 throw std::invalid_argument("размеры не совпадают");
-            }
-
             long double sum = 0;
-
-            for (int i = 0; i < size; i++) {
+            for (int i = 0; i < size; ++i) {
                 const long double diff = static_cast<long double>(data[i]) - other.data[i];
                 sum += diff * diff;
             }
-
-            return static_cast<double>(std::sqrt(sum));
+            return std::sqrt(sum);
         }
     }
 
-};
-
-template <typename T>
-std::ostream& operator<<(std::ostream& os, const DynamicArray<T>& arr) {
-    os << "[ ";
-
-    for (int i = 0; i < arr.getSize(); i++) {
-        os << arr.get(i) << " ";
+    friend std::ostream& operator<<(std::ostream& out, const DynamicArray& array) {
+        out << "[ ";
+        for (const auto& value : array)
+            out << value << ' ';
+        return out << ']';
     }
 
-    os << "]";
-    return os;
-}
+    void print() const { std::cout << *this << '\n'; }
+};
 
 #endif
