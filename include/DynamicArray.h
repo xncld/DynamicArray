@@ -1,11 +1,19 @@
 
 #ifndef DYNAMICARRAY_H
 #define DYNAMICARRAY_H
+#include <algorithm>
+#include <cstddef>
 #include <iostream>
 #include <stdexcept>
 #include <cmath>
+#include <functional>
+#include <iterator>
+#include <limits>
+#include <memory>
 #include <string>
 #include <typeinfo>
+#include <type_traits>
+#include <utility>
 
 template <typename T>
 class DynamicArray {
@@ -13,14 +21,43 @@ private:
     T* data;
     int size;
 
-    void checkValue(T value) const {
-        if constexpr (std::is_integral_v<T>) {
-            long double num = static_cast<long double>(value);
-
-            if (num < -100 || num > 100) {
-                throw std::invalid_argument("значение от -100 до 100");
-            }
+    static void checkIntegralValue(long double value) {
+        if (value < -100 || value > 100) {
+            throw std::invalid_argument("значение от -100 до 100");
         }
+    }
+
+    static void checkValue(const T& value) {
+        if constexpr (std::is_integral_v<T>) {
+            checkIntegralValue(static_cast<long double>(value));
+        }
+    }
+
+    template <typename Operation>
+    static T calculate(const T& left, const T& right, Operation operation) {
+        if constexpr (std::is_integral_v<T>) {
+            const long double result = operation(static_cast<long double>(left),
+                                                 static_cast<long double>(right));
+            checkIntegralValue(result);
+            if (result < std::numeric_limits<T>::lowest() ||
+                result > std::numeric_limits<T>::max()) {
+                throw std::invalid_argument("результат вне диапазона типа");
+            }
+            return static_cast<T>(result);
+        }
+        else {
+            return operation(left, right);
+        }
+    }
+
+    template <typename Update>
+    DynamicArray& update(int count, Update updateValue) {
+        DynamicArray result(*this);
+        for (int i = 0; i < count; ++i) {
+            result.data[i] = updateValue(i);
+        }
+        std::swap(data, result.data);
+        return *this;
     }
 
 public:
@@ -41,8 +78,58 @@ public:
             return *this = static_cast<T>(other);
         }
 
+        Reference& operator+=(const T& value) {
+            return *this = calculate(array.get(index), value, std::plus<>{});
+        }
+
+        Reference& operator-=(const T& value) {
+            return *this = calculate(array.get(index), value, std::minus<>{});
+        }
+
+        friend std::ostream& operator<<(std::ostream& stream, const Reference& reference) {
+            return stream << static_cast<T>(reference);
+        }
+
         operator T() const {
             return array.get(index);
+        }
+    };
+
+    class Iterator {
+    private:
+        DynamicArray* array;
+        int index;
+
+    public:
+        using iterator_category = std::input_iterator_tag;
+        using value_type = T;
+        using difference_type = std::ptrdiff_t;
+        using pointer = void;
+        using reference = Reference;
+
+        Iterator(DynamicArray& array, int index) : array(&array), index(index) {}
+
+        Reference operator*() const {
+            return (*array)[index];
+        }
+
+        Iterator& operator++() {
+            ++index;
+            return *this;
+        }
+
+        Iterator operator++(int) {
+            const Iterator previous = *this;
+            ++*this;
+            return previous;
+        }
+
+        bool operator==(const Iterator& other) const {
+            return array == other.array && index == other.index;
+        }
+
+        bool operator!=(const Iterator& other) const {
+            return !(*this == other);
         }
     };
 
@@ -58,12 +145,14 @@ public:
     DynamicArray(const DynamicArray& other) {
         size = other.size;
 
-        data = new T[size];
-
+        auto copy = std::make_unique<T[]>(size);
         for (int i = 0; i < size; i++) {
-            data[i] = other.data[i];
+            copy[i] = other.data[i];
         }
+        data = copy.release();
     }
+
+    DynamicArray& operator=(const DynamicArray&) = delete;
 
     ~DynamicArray() {
         delete[] data;
@@ -111,7 +200,10 @@ public:
     void push_back(T value) {
         checkValue(value);
 
-        T* newData = new T[size + 1];
+        if (size == std::numeric_limits<int>::max()) {
+            throw std::length_error("массив достиг максимального размера");
+        }
+        auto newData = std::make_unique<T[]>(size + 1);
 
         for (int i = 0; i < size; i++) {
             newData[i] = data[i];
@@ -120,34 +212,16 @@ public:
         newData[size] = value;
 
         delete[] data;
-        data = newData;
+        data = newData.release();
         size++;
     }
 
     void add(const DynamicArray& other) {
-        for (int i = 0; i < size; i++) {
-            T value = data[i];
-
-            if (i < other.size) {
-                value += other.data[i];
-            }
-
-            checkValue(value);
-            data[i] = value;
-        }
+        *this += other;
     }
 
     void sub(const DynamicArray& other) {
-        for (int i = 0; i < size; i++) {
-            T value = data[i];
-
-            if (i < other.size) {
-                value -= other.data[i];
-            }
-
-            checkValue(value);
-            data[i] = value;
-        }
+        *this -= other;
     }
 
     int getSize() const {
@@ -173,61 +247,35 @@ public:
     }
 
     DynamicArray& operator+=(const DynamicArray& other) {
-        for (int i = 0; i < size; i++) {
-            T value = data[i];
-
-            if (i < other.size) {
-                value += other.data[i];
-            }
-
-            checkValue(value);
-            data[i] = value;
-        }
-
-        return *this;
+        return update(std::min(size, other.size), [&](int i) {
+            return calculate(data[i], other.data[i], std::plus<>{});
+        });
     }
 
     DynamicArray& operator-=(const DynamicArray& other) {
-        for (int i = 0; i < size; i++) {
-            T value = data[i];
-
-            if (i < other.size) {
-                value -= other.data[i];
-            }
-
-            checkValue(value);
-            data[i] = value;
-        }
-
-        return *this;
+        return update(std::min(size, other.size), [&](int i) {
+            return calculate(data[i], other.data[i], std::minus<>{});
+        });
     }
 
     DynamicArray& operator+=(T value) {
-        for (int i = 0; i < size; i++) {
-            T newValue = data[i] + value;
-            checkValue(newValue);
-            data[i] = newValue;
-        }
-
-        return *this;
+        return update(size, [&](int i) {
+            return calculate(data[i], value, std::plus<>{});
+        });
     }
 
     DynamicArray& operator-=(T value) {
-        for (int i = 0; i < size; i++) {
-            T newValue = data[i] - value;
-            checkValue(newValue);
-            data[i] = newValue;
-        }
-
-        return *this;
+        return update(size, [&](int i) {
+            return calculate(data[i], value, std::minus<>{});
+        });
     }
 
-    T* begin() {
-        return data;
+    Iterator begin() {
+        return Iterator(*this, 0);
     }
 
-    T* end() {
-        return data + size;
+    Iterator end() {
+        return Iterator(*this, size);
     }
 
     const T* begin() const {
@@ -235,7 +283,7 @@ public:
     }
 
     const T* end() const {
-        return data + size;
+        return size == 0 ? data : data + size;
     }
 
     double distance(const DynamicArray& other) const {
@@ -247,14 +295,14 @@ public:
                 throw std::invalid_argument("размеры не совпадают");
             }
 
-            double sum = 0;
+            long double sum = 0;
 
             for (int i = 0; i < size; i++) {
-                double diff = data[i] - other.data[i];
+                const long double diff = static_cast<long double>(data[i]) - other.data[i];
                 sum += diff * diff;
             }
 
-            return std::sqrt(sum);
+            return static_cast<double>(std::sqrt(sum));
         }
     }
 
