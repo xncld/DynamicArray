@@ -4,6 +4,11 @@
 #include <utility>
 #include "../include/DynamicArray.h"
 
+static void showByValue(DynamicArray<std::string> array, const std::string* originalData) {
+    std::cout << array << ", тот же буфер: " << std::boolalpha
+              << (std::as_const(array).begin() == originalData) << std::noboolalpha << '\n';
+}
+
 int main() {
     DynamicArray<int> arr(3);
 
@@ -116,6 +121,15 @@ int main() {
     copied = std::move(moved);
     std::cout << "перемещающее присваивание: " << copied
               << ", исходный размер: " << moved.getSize() << std::endl;
+
+    const std::string* originalData = std::as_const(words).begin();
+    std::cout << "передача по значению без std::move: ";
+    showByValue(words, originalData);
+    std::cout << "исходный размер после копирования: " << words.getSize() << '\n';
+
+    std::cout << "передача по значению со std::move: ";
+    showByValue(std::move(words), originalData);
+    std::cout << "исходный размер после перемещения: " << words.getSize() << '\n';
 
     return 0;
 }
